@@ -65,7 +65,7 @@ docs/                     Test strategy, test cases and coverage
 
 This AI-assisted development copy adds exactly one regression scenario to the original repository. It is for local testing and review; it is not evidence of an independently performed recording. Preserve the original input and disclose prepared changes as required by the applicable project rules.
 
-The additional scenario creates a fresh Material Request for 100 units, submits a 60-unit order and then a 40-unit order, checks both submitted documents and their item-level source references against the persisted Material Request, and checks that the fully ordered request is excluded from the standard sourcing picker. The picker assertion is not a test of server-side rejection of a deliberately excessive order. Assumptions: one item, 1:1 stock UOM conversion, no taxes or discounts, English document statuses, and standard sourcing rules. Verify the applicable ordering allowance and permissions on your authorized QA site before running. Transactions are retained for inspection as in the original project; do not run against production.
+The additional scenario creates a fresh Material Request for 100 units, submits a 60-unit order and then a 40-unit order, checks both submitted documents and their item-level source references against the persisted Material Request, and checks that the fully ordered request is excluded from the standard sourcing picker. The picker assertion is not itself a test of server-side rejection. The data-driven investigation below explicitly attempts an excessive quantity with the same workflow. Assumptions: one item, 1:1 stock UOM conversion, no taxes or discounts, English document statuses, and standard sourcing rules. Verify the applicable ordering allowance and permissions on your authorized QA site before running. Transactions are retained for inspection as in the original project; do not run against production.
 
 ### Run only the new scenario
 
@@ -99,7 +99,8 @@ Separate reports are not automatically merged. Compare the logged MR and PO iden
 - `features/purchase_order.feature`: original smoke scenario.
 - `features/partial_fulfilment.feature`: single additional regression scenario.
 - `step-definitions/purchase_order.steps.ts`: original and shared steps, including submitted PO tracking.
-- `step-definitions/partial_fulfilment.steps.ts`: five regression-specific steps.
+- `step-definitions/partial_fulfilment.steps.ts`: seven short step registrations that delegate to the workflow module.
+- `support/partial-fulfilment.workflow.ts`: reusable implementations for request creation, quantity editing, financial validation, reconciliation, sourcing eligibility and JSON-driven quantity variation. The optional JSON file is read only when a configured-quantity step executes, so the positive-only workflow can run independently.
 - `pages/purchase_order.page.ts`: shared UI actions, including quantity editing and request eligibility checks.
 - `support/expected-order.ts`: quantity-based fixture expectations.
 - `support/document-reader.ts`: authenticated persisted-document reads.
@@ -107,3 +108,44 @@ Separate reports are not automatically merged. Compare the logged MR and PO iden
 - `support/world.ts`: scenario-scoped state, including the list of submitted order IDs.
 
 The existing Cucumber glob patterns discover both features and both step files without configuration changes. Shared steps are registered once. This refactor separates responsibilities without changing the two business scenarios or adding dependencies. Full typechecking, Cucumber dry-run and live verification of the refactored version remain pending.
+
+## Data-driven ordering investigation (development update)
+
+The AI-assisted development update adds `test-data/partial-fulfilment.json`. Only `secondOrderQuantity` varies; the original demand (100), first order (60), initially sourced balance (40) and final successful reconciliation (100 ordered, 0 outstanding) remain fixed controls. Before submission, the test validates the attempted quantity and financial values. A quantity already matching the sourced value does not need to be re-entered. Failed Save/Submit responses now identify the HTTP status, exception type and current document path.
+
+Use an authorized QA site only. Confirm the effective over-order allowance is zero and no role bypass applies before attempting 50 units. Every run creates new documents and retains them for inspection. Never interpret a locator timeout or unrelated assertion failure as an ordering restriction.
+
+```bash
+mkdir -p reports
+npm run typecheck && npm run test:dry-run
+# With secondOrderQuantity set to 40:
+ALLOW_PO_SUBMISSION=true HEADLESS=false npm test -- --tags '@regression' --format html:reports/positive-run.html
+# Edit secondOrderQuantity to 50, save, and run:
+ALLOW_PO_SUBMISSION=true HEADLESS=false npm test -- --tags '@regression' --format html:reports/over-order-run.html
+# Investigate the actual failed transaction and persisted documents before restoring 40.
+# Set secondOrderQuantity back to 40, save, and run:
+ALLOW_PO_SUBMISSION=true HEADLESS=false npm test -- --tags '@regression' --format html:reports/recovery-run.html
+```
+
+Expected: PASS / expected business-rule rejection (failed positive scenario) / PASS, subject to environment configuration. If the excessive order is accepted, inspect the persisted state and stop further transactions until understood. For the negative run, verify that the Material Request still has 60 ordered and 40 outstanding and that the attempted PO is not submitted (a draft may remain). Restoring the JSON and running again uses new documents; it does not repair the previous rejected draft. The generated reports are ignored by Git. Keep credentials and personal data out of shared artifacts.
+
+This update has not been verified by live ERPNext execution. Preserve the authorized starting input separately and disclose AI-assisted development as required.
+
+## macOS presentation and privacy setup
+
+The AI-assisted development update includes visual masking of the login email input, normal-window Chromium sizing to the available macOS desktop area (using the Chrome DevTools Protocol), and a recording convenience script. These are presentation utilities, not new procurement assertions. The script hides PyCharm before launching the tests, creates the report directory, and restores PyCharm while retaining the test exit status. It requires the standard PyCharm process name and macOS Automation/Accessibility permission for System Events. Keep the Dock and menu bar auto-hide settings disabled if both must remain visible; the framework does not change system preferences. Normal-window bounds are best-effort with respect to macOS display and Dock configuration and need local verification. Email masking is visual only; inspect application pages and reports for other personal information before sharing.
+
+```bash
+# Full smoke and regression suite; default report path:
+ALLOW_PO_SUBMISSION=true npm run test:recording
+# Regression only, with a distinct report path:
+ALLOW_PO_SUBMISSION=true TEST_TAGS='@regression' REPORT_PATH=reports/positive-run.html npm run test:recording
+# Troubleshooting: restore the default Playwright viewport if needed:
+ALLOW_PO_SUBMISSION=true FILL_BROWSER_WINDOW=false npm run test:recording
+```
+
+Set the quantity in test-data/partial-fulfilment.json before each run. The wrapper accepts REPORT_PATH and TEST_TAGS so evidence from separate executions can be preserved without copying or overwriting the same report. Non-macOS runs and headless runs retain the default viewport. These additions do not alter the feature specifications, fixtures or procurement assertions. macOS behaviour has not been live-tested in this development environment.
+
+### Workflow separation update
+
+The AI-assisted development copy now restores the reusable partial-fulfilment workflow module and the short step registrations. The existing feature expressions, business assertions, test data, browser presentation settings and report wrapper remain unchanged. This refactor was statically checked for step matching; dependency-aware typecheck and live ERPNext execution still require local verification. Preserve the authorized starting input and follow the recording project's assistance and disclosure rules.
