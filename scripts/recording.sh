@@ -15,14 +15,19 @@ fi
 report="${REPORT_PATH:-reports/purchase-order.html}"
 mkdir -p "$(dirname "$report")"
 
-restore_pycharm() {
+restore_phpstorm() {
     status=$?
     trap - 0
-    osascript -e 'tell application "PyCharm" to activate' || true
+    osascript -e 'tell application "PhpStorm" to activate' || true
     exit "$status"
 }
-trap restore_pycharm 0
-
-osascript -e 'tell application "System Events" to set visible of process "PyCharm" to false'
+if [ "${HIDE_IDE:-true}" = "true" ]; then
+    if osascript -e 'tell application "System Events" to set visible of process "PhpStorm" to false'; then
+        trap restore_phpstorm 0
+    else
+        printf '%s\n' "Cannot hide PhpStorm. Authorize Apple Events or use HIDE_IDE=false." >&2
+        exit 1
+    fi
+fi
 
 HEADLESS=false npm test -- --tags "${TEST_TAGS:-@purchase-order}" --format "html:$report" "$@"
